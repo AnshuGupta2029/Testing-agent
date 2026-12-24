@@ -1,0 +1,38 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Testing agent</title>
+<style>
+:root{--bg:#0d1230;--panel:#171d45;--line:#2d3570;--ink:#eef0ff;--mute:#a3a9d6;--accent:#8b6cf6}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{padding:16px 24px;border-bottom:1px solid var(--line)}h1{font-size:20px;margin:0 0 8px}
+nav button{background:none;border:0;border-bottom:3px solid transparent;color:var(--mute);padding:6px 10px;cursor:pointer}
+nav button.on{color:var(--ink);border-color:var(--accent)}main{max-width:1000px;margin:auto;padding:24px}
+.row{display:flex;flex-wrap:wrap;gap:28px;margin-bottom:20px}.row b{display:block;font-size:28px}
+article{background:var(--panel);border-left:4px solid var(--accent);padding:12px 16px;margin:10px 0;overflow-wrap:anywhere}
+.Critical,.High{border-color:#ff6b8a}input,select,.go{font:inherit;padding:9px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.go{background:var(--accent);border:0;cursor:pointer;color:#fff}label{display:block;margin:10px 0}img{max-width:100%}a{color:#c3b2ff}
+.bar{background:var(--accent);height:12px}table{width:100%;border-collapse:collapse}td{padding:6px;border-bottom:1px solid var(--line)}
+</style>
+<header><h1>Autonomous testing agent</h1><nav></nav></header><main id=m></main>
+<script>
+const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tabs=['Overview','New test','Agent','Results','Bugs','Reports'];let tab='Overview',S={runs:[],tests:[],bugs:[]},last='',q='',sev='',cat='',open=new Set();
+const n=s=>S.tests.filter(t=>t.status==s).length;
+const stats=a=>'<div class=row>'+a.map(([k,v])=>`<div><b>${v}</b>${k}</div>`).join('')+'</div>';
+const bars=k=>{const c={};S.bugs.forEach(b=>c[b[k]]=(c[b[k]]||0)+1);const max=Math.max(1,...Object.values(c));return `<h3>Bugs by ${k}</h3>`+(Object.entries(c).map(([a,v])=>`<p>${esc(a)}: ${v}<div class=bar style="width:${v/max*100}%"></div>`).join('')||'<p>No bugs yet.</p>')};
+function view(){
+ if(tab=='Overview')return stats([['Sites tested',new Set(S.runs.map(r=>new URL(r.url).host)).size],['Tests run',n('passed')+n('failed')],['Bugs found',S.bugs.length],['Critical',S.bugs.filter(b=>b.severity=='Critical').length],['Passed',n('passed')],['Failed',n('failed')]]);
+ if(tab=='Agent'){const r=S.runs.at(-1);if(!r)return '<p>Start a test to watch the agent here.</p>';const t=S.tests.filter(t=>t.run==r.id);
+  return stats([['Status',esc(r.status)],['Elements found',r.elements],['Tests done',t.length]])+`<article>Page: ${esc(r.page)}<br>Action: ${esc(r.action)}</article>`+t.slice().reverse().map(t=>`<article>${esc(t.scenario.title)}: ${t.status}</article>`).join('')}
+ if(tab=='Results')return stats(['passed','failed','skipped','unverified'].map(s=>[s,n(s)]))+'<table>'+S.tests.slice().reverse().map(t=>`<tr><td>${esc(t.scenario.title)}<td>${t.status}<td>${esc(t.actual)}<td>${t.at}`).join('')+'</table>';
+ if(tab=='Bugs'){const sel=(id,v,l,o)=>`<select id=${id} aria-label="${l}"><option value="">${l}</option>${o.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
+  return `<input id=q placeholder="Search bugs" value="${esc(q)}"> ${sel('sev',sev,'All severities',['Critical','High','Medium','Low'])} ${sel('cat',cat,'All categories',[...new Set(S.bugs.map(b=>b.category))])}`+
+  S.bugs.filter(b=>(!sev||b.severity==sev)&&(!cat||b.category==cat)&&JSON.stringify([b.id,b.title,b.actual]).toLowerCase().includes(q.toLowerCase())).map(b=>`<article class=${b.severity}><b>${b.id} ${esc(b.title)}</b><br>${b.severity}, ${esc(b.category)}, ${b.state}<br>${esc(b.actual)}<details data-id=${b.id} ${open.has(b.id)?'open':''}><summary>Evidence and steps</summary><p>${esc(b.url)}<ol>${b.steps.map(s=>`<li>${esc(s)}`).join('')}</ol><p>Expected: ${esc(b.expected)}<p>Suggested fix: ${esc(b.solution)}<pre>${esc(b.logs.join('\n'))}</pre>${b.history.map(h=>`<p>${h.at}: ${h.state}, ${esc(h.note)}`).join('')}${b.shot?`<img src="/shots/${b.shot}" alt="Screenshot" loading=lazy>`:''}</details><button class=go data-re=${b.id}>Retest</button></article>`).join('')}
+ if(tab=='Reports'){const d=n('passed')+n('failed');return stats([['Success rate',d?Math.round(n('passed')/d*100)+'%':'None yet']])+bars('severity')+bars('category')+'<h3>History</h3>'+S.runs.slice().reverse().map(r=>`<article>${esc(r.url)}, ${r.at}, ${r.status}<br>${['pdf','html','json'].map(f=>`<a href="/api/runs/${r.id}/report.${f}" target=_blank>${f.toUpperCase()}</a>`).join(' ')}</article>`).join('')}
+ return `<form id=f><label>Website URL <input name=url type=url required size=45 value="${location.origin}/demo"></label><label>Test username <input name=user></label><label>Test password <input name=password type=password></label><label><input type=checkbox name=submit> Sandbox site: allow form submissions that change data</label><label><input type=checkbox name=authorized required> I own this site or have permission to test it</label><button class=go>Start testing</button></form>`}
+function draw(){document.querySelector('nav').innerHTML=tabs.map(t=>`<button class="${t==tab?'on':''}" data-t="${t}">${t}</button>`).join('');$('m').innerHTML=view()}
+document.onclick=async e=>{const d=e.target.dataset;if(d.t){tab=d.t;draw()}if(d.re){e.target.disabled=true;e.target.textContent='Retesting';await fetch(`/api/bugs/${d.re}/retest`,{method:'POST'});await poll();draw()}};
+document.oninput=e=>{const i=e.target.id;if(i=='q')q=e.target.value;else if(i=='sev')sev=e.target.value;else if(i=='cat')cat=e.target.value;else return;draw();$(i).focus()};
+document.addEventListener('toggle',e=>{const i=e.target.dataset.id;if(i)e.target.open?open.add(i):open.delete(i)},true);
+document.onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),b=Object.fromEntries(f);b.submit=f.has('submit');b.authorized=f.has('authorized');const r=await fetch('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)return alert((await r.json()).detail);tab='Agent';await poll();draw()};
+async function poll(){const t=await(await fetch('/api/state')).text();if(t!=last){last=t;S=JSON.parse(t);if(tab!='New test'&&document.activeElement.id!='q')draw()}}
+draw();poll();setInterval(poll,1500);
+</script>
